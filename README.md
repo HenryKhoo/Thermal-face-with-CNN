@@ -1,7 +1,6 @@
 # Thermal face recognition with a CNN
 
 Recognise which of 3 people is in a thermal face image, with one small VGG-style CNN.
-Soft Computing lab, Phase 1 (Laura, Henry).
 
 ## Setup
 
@@ -141,4 +140,4 @@ python app.py                       # http://127.0.0.1:7860, Ctrl+C to stop
 | `train.py` | training | Henry | to do |
 | `evaluate.py` | test score | Henry | to do |
 
-Not in git: `.venv/`, `data/`, `models/`, `reports/figures/`. Run step 1 after cloning.
+Not in git: `.venv/`, `data/`, `models/`, `reports/`. Run step 1 after cloning.
