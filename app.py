@@ -5,6 +5,7 @@ import numpy as np
 import config
 import model
 import prepare
+import train
 
 
 def run_prepare():
@@ -34,19 +35,25 @@ def reset():
     """Clear the page. Saved files stay."""
     return (gr.Column(visible=False), "", None, None, None,
             gr.Column(visible=False), "", None,
-            config.EPOCHS, config.LEARNING_RATE, config.DROPOUT, "", None,
+            config.EPOCHS, config.LEARNING_RATE, config.DROPOUT, "", None, "",
             None, None)
 
 
-# Henry connects these two.
 def train_model(epochs, learning_rate, dropout):
-    """Train with these settings; return (log text, curves figure)."""
-    return "Not connected yet. Henry fills in train_model() in app.py.", None
+    if not config.NPZ_PATH.exists():
+        return "No prepared data yet. Do step 1 first.", None, ""
+    history, fig = train.train(epochs, learning_rate, dropout)
+    rows = [f"epoch {i + 1}: train accuracy {a:.3f}, val accuracy {v:.3f}"
+            for i, (a, v) in enumerate(zip(history["accuracy"], history["val_accuracy"]))]
+    return "Saved models/model.keras.\n" + "\n".join(rows), fig, train.describe(history)
 
 
 def predict_face(image):
-    """Load models/model.keras, crop like prepare.py, return {person: probability}."""
-    return "Not connected yet. Henry fills in predict_face() in app.py."
+    if image is None:
+        return "Upload a thermal image first."
+    if not (config.MODEL_PATH.exists() and config.NPZ_PATH.exists()):
+        return "No model yet. Do step 1, then Train."
+    return model.predict(image)
 
 
 # Default font, grey and black only
@@ -88,6 +95,7 @@ with gr.Blocks(title="Thermal face CNN") as app:
             dropout = gr.Slider(0.0, 0.8, value=config.DROPOUT, step=0.05, label="Dropout")
         with gr.Row():
             train_btn = gr.Button("Train", variant="primary", scale=0)
+        summary = gr.Markdown()
         log = gr.Textbox(label="Log", lines=6)
         curves = gr.Plot(label="Accuracy and loss")
 
@@ -100,11 +108,11 @@ with gr.Blocks(title="Thermal face CNN") as app:
 
     prepare_btn.click(run_prepare, outputs=[prep_out, prep_status, counts, crops, check])
     model_btn.click(run_check_model, outputs=[model_out, model_status, layers])
-    train_btn.click(train_model, inputs=[epochs, learning_rate, dropout], outputs=[log, curves])
+    train_btn.click(train_model, inputs=[epochs, learning_rate, dropout], outputs=[log, curves, summary])
     predict_btn.click(predict_face, inputs=upload, outputs=result)
     reset_btn.click(reset, outputs=[prep_out, prep_status, counts, crops, check,
                                     model_out, model_status, layers,
-                                    epochs, learning_rate, dropout, log, curves,
+                                    epochs, learning_rate, dropout, log, curves, summary,
                                     upload, result])
 
 

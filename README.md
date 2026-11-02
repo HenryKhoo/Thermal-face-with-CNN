@@ -21,8 +21,11 @@ Datasets/<person>/*.jpg
   -> prepare.py   -> data/faces_64.npz
   -> model.py     (builds the CNN)
   -> train.py     -> models/model.keras
-  -> evaluate.py  -> test score
+  -> evaluate.py  -> val or test score
   -> app.py       (buttons for the same steps, Test tab uses models/model.keras)
+
+model.py also has predict(image), used by the app's Test tab.
+train.train() is used by both train.py and the app's Train button.
 ```
 
 ## Data
@@ -69,37 +72,29 @@ python model.py
 - Out: layer table (1,141,763 parameters), `reports/model_summary.txt`,
   `One training step OK, loss ...`
 
-### 4. Train (Henry, to do)
+### 4. Train (done)
 
 ```bash
 python train.py
 ```
 
 - In: `data/faces_64.npz`, `config.py` (EPOCHS, BATCH_SIZE, LEARNING_RATE, DROPOUT)
-- Out: `models/model.keras`, `reports/figures/curves.png` (accuracy and loss per epoch)
-- Use train for fitting and val for checking. Don't touch test.
+- Out: `models/model.keras`, `reports/figures/curves.png` (accuracy and loss per epoch),
+  final train and val accuracy
+- Fits on train, checks on val. Never uses test.
+- Other settings from code: `train.train(epochs, learning_rate, dropout)` returns
+  `(history, figure)`. Use this for tuning.
 
-```python
-import config
-from model import build_model
-from prepare import load_data
-
-split, people = load_data()                 # split["train"] = (X, y), same for "val", "test"
-model = build_model(len(people))            # dropout=, learning_rate= to tune
-history = model.fit(*split["train"], validation_data=split["val"],
-                    epochs=config.EPOCHS, batch_size=config.BATCH_SIZE)
-model.save(config.MODEL_PATH)
-```
-
-### 5. Evaluate (Henry, to do)
+### 5. Evaluate (done)
 
 ```bash
-python evaluate.py
+python evaluate.py val     # while tuning: any number of times
+python evaluate.py         # test: once, at the end, after tuning
 ```
 
-- In: `models/model.keras`, `split["test"]`
-- Out: test accuracy, `reports/figures/confusion_matrix.png`, wrongly recognised faces
-- Run once, at the end, after tuning.
+- In: `models/model.keras`, `split["val"]` or `split["test"]`
+- Out: accuracy, `reports/figures/confusion_matrix_<group>.png`,
+  `reports/figures/misclassified_<group>.png` (wrong faces, titled true -> predicted)
 
 ### 6. App
 
@@ -108,13 +103,12 @@ python app.py                       # http://127.0.0.1:7860, Ctrl+C to stop
 ```
 
 - Train tab: **Prepare data** (step 1), **Check model** (step 3), **Train**. **Reset** clears the page.
-- Test tab: upload a thermal face, **Predict**.
-- Henry connects two functions in `app.py`:
-  - `train_model(epochs, learning_rate, dropout)`: train like step 4, return
-    `(log text, matplotlib figure of the curves)`
-  - `predict_face(image)`: `image` is a greyscale numpy array. Load `models/model.keras`,
-    then `prepare.to_input(image, prepare.find_face_box(image))`, predict, and return
-    `{person: probability}`. Names are in `people` from `load_data()`.
+- Train calls `train.train()` with the sliders and shows a plain-English summary of the results
+  (`train.describe()`, also printed by `python train.py`), each epoch's accuracy and the curves.
+- Test tab: upload a thermal face, **Predict**. Calls `model.predict()` and shows each
+  person's probability (the confidence score). The model is loaded on every click,
+  so a model just trained in the app is used straight away.
+- Messages instead of errors when there is no data, no model or no image.
 
 ## Settings (`config.py`)
 
@@ -135,9 +129,9 @@ python app.py                       # http://127.0.0.1:7860, Ctrl+C to stop
 | `config.py` | paths and settings | both | done |
 | `prepare.py` | `Datasets/` to `data/faces_64.npz`, `load_data()` | Laura | done |
 | `tests/test_split.py` | split checks | Laura | done |
-| `model.py` | `build_model()`, `check_model()` | Laura | done |
-| `app.py` | Gradio UI | Laura, Henry | `train_model()`, `predict_face()` to do |
-| `train.py` | training | Henry | to do |
-| `evaluate.py` | test score | Henry | to do |
+| `model.py` | `build_model()`, `check_model()`, `predict()` | Laura, Henry | done |
+| `app.py` | Gradio UI | Laura, Henry | done |
+| `train.py` | `train()`, training | Henry | done |
+| `evaluate.py` | `evaluate()`, val / test score | Henry | done |
 
 Not in git: `.venv/`, `data/`, `models/`, `reports/`. Run step 1 after cloning.

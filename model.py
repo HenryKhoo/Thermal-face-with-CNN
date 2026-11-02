@@ -4,7 +4,7 @@ from tensorflow import keras
 from tensorflow.keras import layers
 
 import config
-from prepare import load_data
+from prepare import find_face_box, load_data, to_input
 
 
 def build_model(num_classes, filters=config.CONV_FILTERS, dropout=config.DROPOUT,
@@ -50,6 +50,16 @@ def check_model():
     config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     (config.REPORTS_DIR / "model_summary.txt").write_text(text, encoding="utf-8")
     return text, check_one_step(model, *split["train"])
+
+
+def predict(image):
+    """The person in greyscale image is predicted and shows probability.
+    Loads the model each call, so a model retrained in the app is used straight away."""
+    model = keras.models.load_model(config.MODEL_PATH)
+    with np.load(config.NPZ_PATH) as d:
+        people = [str(p) for p in d["people"]]
+    x = to_input(image, find_face_box(image))[np.newaxis]  # batch of one
+    return {p: float(q) for p, q in zip(people, model.predict(x, verbose=0)[0])}
 
 
 if __name__ == "__main__":
