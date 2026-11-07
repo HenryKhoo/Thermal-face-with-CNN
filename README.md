@@ -103,6 +103,7 @@ python app.py                       # http://127.0.0.1:7860, Ctrl+C to stop
 ```
 
 - Train tab: **Prepare data** (step 1), **Check model** (step 3), **Train**. **Reset** clears the page.
+  **Clear all** also deletes `data/`, `models/model.keras` and `reports/` (not `Datasets/`).
 - Train calls `train.train()` with the sliders and shows a plain-English summary of the results
   (`train.describe()`, also printed by `python train.py`), each epoch's accuracy and the curves.
 - Test tab: upload a thermal face, **Predict**. Calls `model.predict()` and shows each

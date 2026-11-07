@@ -1,4 +1,6 @@
 """Gradio app. Train tab runs the steps in README order, Test tab checks one face."""
+import shutil
+
 import gradio as gr
 import numpy as np
 
@@ -39,6 +41,15 @@ def reset():
             None, None)
 
 
+def clear_all():
+    """Clear the page and delete the saved data, model and reports. Datasets/ stays."""
+    config.NPZ_PATH.unlink(missing_ok=True)
+    config.MODEL_PATH.unlink(missing_ok=True)
+    shutil.rmtree(config.REPORTS_DIR, ignore_errors=True)
+    gr.Info("Deleted the data, model and reports. Start again at step 1.")
+    return reset()
+
+
 def train_model(epochs, learning_rate, dropout):
     if not config.NPZ_PATH.exists():
         return "No prepared data yet. Do step 1 first.", None, ""
@@ -68,6 +79,7 @@ with gr.Blocks(title="Thermal face CNN") as app:
     with gr.Row():
         gr.Markdown("# Thermal face recognition")
         reset_btn = gr.Button("Reset", size="sm", scale=0)
+        clear_btn = gr.Button("Clear all", size="sm", scale=0)
 
     with gr.Tab("Train"):
         gr.Markdown("### 1. Prepare data\nThe raw images are already in `Datasets/`, one folder per person. "
@@ -110,10 +122,10 @@ with gr.Blocks(title="Thermal face CNN") as app:
     model_btn.click(run_check_model, outputs=[model_out, model_status, layers])
     train_btn.click(train_model, inputs=[epochs, learning_rate, dropout], outputs=[log, curves, summary])
     predict_btn.click(predict_face, inputs=upload, outputs=result)
-    reset_btn.click(reset, outputs=[prep_out, prep_status, counts, crops, check,
-                                    model_out, model_status, layers,
-                                    epochs, learning_rate, dropout, log, curves, summary,
-                                    upload, result])
+    page = [prep_out, prep_status, counts, crops, check, model_out, model_status, layers,
+            epochs, learning_rate, dropout, log, curves, summary, upload, result]
+    reset_btn.click(reset, outputs=page)
+    clear_btn.click(clear_all, outputs=page)
 
 
 if __name__ == "__main__":
