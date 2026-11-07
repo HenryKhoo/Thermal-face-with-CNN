@@ -2,6 +2,6 @@
 __pycache__/
 data/
 models/
-reports/figures/
+reports/
 .pytest_cache/
 .DS_Store
