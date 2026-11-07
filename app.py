@@ -82,8 +82,8 @@ with gr.Blocks(title="Thermal face CNN") as app:
         clear_btn = gr.Button("Clear all", size="sm", scale=0)
 
     with gr.Tab("Train"):
-        gr.Markdown("### 1. Prepare data\nThe raw images are already in `Datasets/`, one folder per person. "
-                    "This step crops every face and splits them into train / val / test.")
+        gr.Markdown("### 1. Prepare data\nThe raw images are already in `Datasets/train`, `val` and `test`, "
+                    "one folder per person. This step crops every face and saves them in one file.")
         with gr.Row():
             prepare_btn = gr.Button("Prepare data", variant="primary", scale=0)
         prep_status = gr.Markdown()

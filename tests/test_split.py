@@ -24,22 +24,12 @@ def test_shapes_and_values(data):
     assert data["images"].shape == (n, config.IMG_SIZE, config.IMG_SIZE, config.CHANNELS)
     assert data["images"].min() >= 0.0 and data["images"].max() <= 1.0
     assert set(data["labels"].tolist()) <= set(range(len(data["people"])))
-    assert len(data["groups"]) == len(data["positions"]) == len(data["sources"]) == n
+    assert len(data["groups"]) == len(data["sources"]) == n
 
 
 def test_each_file_used_once(data):
     sources, counts = np.unique(data["sources"], return_counts=True)
     assert (counts == 1).all(), f"Used more than once: {sources[counts > 1][:5]}"
-
-
-def test_gap_between_groups(data):
-    """Neighbouring images of one person are never in two groups."""
-    for label in np.unique(data["labels"]):
-        mine = data["labels"] == label
-        order = np.argsort(data["positions"][mine])
-        pos, groups = data["positions"][mine][order], data["groups"][mine][order]
-        change = groups[1:] != groups[:-1]
-        assert (np.diff(pos)[change] > config.GAP).all(), f"No gap for {data['people'][label]}"
 
 
 @pytest.mark.parametrize("a, b", PAIRS)

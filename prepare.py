@@ -1,4 +1,4 @@
-"""Turn the images in Datasets/<person>/ into data/faces_64.npz with a train / val / test split."""
+"""Turn the images in Datasets/<group>/<person>/ into data/faces_64.npz."""
 import re
 
 import cv2
@@ -20,24 +20,26 @@ def natural_key(path):
 
 
 def people():
-    """Names from config.PEOPLE, or every folder in Datasets/."""
+    """Names from config.PEOPLE, or every person folder in Datasets/train/."""
     if config.PEOPLE:
         return list(config.PEOPLE)
-    return sorted(d.name for d in config.DATASET_DIR.iterdir() if d.is_dir() and not d.name.startswith("."))
+    train_dir = config.DATASET_DIR / "train"
+    return sorted(d.name for d in train_dir.iterdir() if d.is_dir() and not d.name.startswith("."))
 
 
 def find_images(names):
-    """Return (path, label) for every image, each person's images in name order."""
+    """Return (path, label, group) for every image in Datasets/<group>/<person>/."""
     items = []
-    for label, person in enumerate(names):
-        person_dir = config.DATASET_DIR / person
-        if not person_dir.is_dir():
-            raise SystemExit(f"Missing folder {person_dir}.")
-        paths = [p for p in person_dir.rglob("*")
-                 if p.suffix.lower() in config.IMAGE_EXTENSIONS and not p.name.startswith(".")]
-        if not paths:
-            raise SystemExit(f"No images in {person_dir}.")
-        items += [(p, label) for p in sorted(paths, key=natural_key)]
+    for group in GROUPS:
+        for label, person in enumerate(names):
+            person_dir = config.DATASET_DIR / group / person
+            if not person_dir.is_dir():
+                raise SystemExit(f"Missing folder {person_dir}.")
+            paths = [p for p in person_dir.rglob("*")
+                     if p.suffix.lower() in config.IMAGE_EXTENSIONS and not p.name.startswith(".")]
+            if not paths:
+                raise SystemExit(f"No images in {person_dir}.")
+            items += [(p, label, group) for p in sorted(paths, key=natural_key)]
     return items
 
 
@@ -95,19 +97,6 @@ def to_input(grey, box):
     return (face.astype(np.float32) / 255.0)[..., np.newaxis]
 
 
-def split_groups(n):
-    """Group per image in name order. "" marks gap images, which are dropped."""
-    groups = np.full(n, "", dtype=object)
-    for block in np.array_split(np.arange(n), config.BLOCKS):
-        k = len(block)
-        a = round(k * (1 - config.VAL_SHARE - config.TEST_SHARE))
-        b = round(k * (1 - config.TEST_SHARE))
-        groups[block[:max(a - config.GAP, 0)]] = "train"
-        groups[block[a:max(b - config.GAP, a)]] = "val"
-        groups[block[b:max(k - config.GAP, b)]] = "test"
-    return groups
-
-
 def counts_table(labels, groups, people):
     """Images per person in train / val / test."""
     table = pd.crosstab(np.asarray(people)[labels], groups, rownames=["person"], colnames=["group"])
@@ -148,7 +137,7 @@ def save_crop_check(items, boxes, people, n=8):
     for ax in axes.flat:
         ax.axis("off")
     for ax, i in zip(axes.flat, picks):
-        path, label = items[i]
+        path, label, _ = items[i]
         x, y, side = boxes[i]
         ax.imshow(load_grey(path), cmap="gray")
         ax.add_patch(plt.Rectangle((x, y), side, side, fill=False, edgecolor="red", linewidth=1.5))
@@ -163,26 +152,21 @@ def save_crop_check(items, boxes, people, n=8):
 def prepare():
     names = people()
     items = find_images(names)
-    labels = np.array([label for _, label in items])
-    counts = [int((labels == i).sum()) for i in range(len(names))]
-    groups = np.concatenate([split_groups(n) for n in counts])
-    positions = np.concatenate([np.arange(n) for n in counts])  # place in the person's name order
-    keep = groups != ""  # drop the gap images
-    items = [it for it, k in zip(items, keep) if k]
-    labels, groups, positions = labels[keep], groups[keep].astype(str), positions[keep]
+    labels = np.array([label for _, label, _ in items])
+    groups = np.array([group for _, _, group in items])
 
     images, boxes = [], []
-    for path, _ in items:
+    for path, _, _ in items:
         grey = load_grey(path)
         box = find_face_box(grey)
         images.append(to_input(grey, box))
         boxes.append(box)
     images = np.stack(images)
-    sources = np.array([p.relative_to(config.DATASET_DIR).as_posix() for p, _ in items])
+    sources = np.array([p.relative_to(config.DATASET_DIR).as_posix() for p, _, _ in items])
 
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(config.NPZ_PATH, images=images, labels=labels, groups=groups,
-                        sources=sources, positions=positions, people=np.array(names))
+                        sources=sources, people=np.array(names))
 
     table = counts_table(labels, groups, names)
     config.FIGURES_DIR.mkdir(parents=True, exist_ok=True)

@@ -17,7 +17,7 @@ Run everything from the repo folder with `.venv` active.
 ## Flow
 
 ```
-Datasets/<person>/*.jpg
+Datasets/<train|val|test>/<person>/*.jpg
   -> prepare.py   -> data/faces_64.npz
   -> model.py     (builds the CNN)
   -> train.py     -> models/model.keras
@@ -30,13 +30,23 @@ train.train() is used by both train.py and the app's Train button.
 
 ## Data
 
-- `Datasets/` is in git: Terravic thermal faces, 3 people (face01, face03, face04),
-  320x240 greyscale, 1306 images. One folder per person, any file names.
-- Each folder is one recording, so neighbouring images are almost the same.
-- Split: each person's images are sorted by name, cut into 4 blocks, and each block is
-  split 70 / 15 / 15 into train / val / test. 5 images between parts are dropped.
-- Result: 1126 images, 855 train, 136 val, 135 test.
-- Test images are only for the final score. Never train or tune on them.
+`Datasets/` is in git: Terravic thermal faces, 3 people (face01, face03, face04),
+320x240 greyscale. The folder decides the group:
+
+```
+Datasets/
+  train/   face01/ face03/ face04/   855  the model learns from these
+  val/     face01/ face03/ face04/   136  checked while training and tuning
+  test/    face01/ face03/ face04/   135  final score once; upload these in the Test tab
+  unused/  face01/ face03/ face04/   180  not read by prepare.py
+```
+
+- Each person's images are frames of one recording, so neighbouring frames are almost the same.
+  The split takes blocks of frames, and `unused/` holds the frames at the borders between
+  groups, so no group has a near copy of another.
+- New data: put each person's images into `train/`, `val/` and `test/` (same person folder
+  names in all three, any file names), then run step 1 and step 2.
+- Never train or tune on test.
 
 ## Steps
 
@@ -46,7 +56,7 @@ train.train() is used by both train.py and the app's Train button.
 python prepare.py
 ```
 
-- In: `Datasets/<person>/`, `config.py`
+- In: `Datasets/train/`, `Datasets/val/`, `Datasets/test/`, `config.py`
 - Out:
   - `data/faces_64.npz`: faces 64x64x1 (0..1), labels, group (train/val/test), file name
   - `reports/counts.csv`: images per person and group
@@ -60,7 +70,7 @@ pytest
 ```
 
 - In: `data/faces_64.npz`
-- Out: `7 passed` (no image or near copy in two groups, every person in every group)
+- Out: `6 passed` (no image or near copy in two groups, every person in every group)
 
 ### 3. Check the model (done)
 
@@ -121,7 +131,6 @@ python app.py                       # http://127.0.0.1:7860, Ctrl+C to stop
 | `DROPOUT` | 0.5 | share of units switched off in training |
 | `CONV_FILTERS` | (32, 64, 128) | filters per conv block |
 | `DENSE_UNITS` | 128 | units in the dense layer |
-| `BLOCKS`, `GAP` | 4, 5 | split. Change these, then redo step 1 and retrain |
 
 ## Files
 
