@@ -104,7 +104,13 @@ python evaluate.py         # test: once, at the end, after tuning
 
 - In: `models/model.keras`, `split["val"]` or `split["test"]`
 - Out: accuracy, `reports/figures/confusion_matrix_<group>.png`,
-  `reports/figures/misclassified_<group>.png` (wrong faces, titled true -> predicted)
+  `reports/figures/misclassified_<group>.png` (wrong faces, titled true -> predicted and confidence),
+  `reports/confidence_<group>.csv` (every face: file, true, predicted, confidence, right; least sure first),
+  `reports/figures/reliability_<group>.png` (accuracy per confidence bin) and its ECE,
+  `reports/per_person_<group>.csv` (precision, recall, F1 per person; last row = plain average over people),
+  `reports/cutoffs_<group>.csv` (trust only answers above 50% ... 99%: faces kept and their accuracy)
+- Confidence score = top probability: the share the winning person gets from the softmax layer.
+  ECE (expected calibration error) checks it is honest: 0 means faces scored 90% are right 90% of the time.
 
 ### 6. App
 
@@ -112,13 +118,18 @@ python evaluate.py         # test: once, at the end, after tuning
 python app.py                       # http://127.0.0.1:7860, Ctrl+C to stop
 ```
 
-- Train tab: **Prepare data** (step 1), **Check model** (step 3), **Train**. **Reset** clears the page.
-  **Clear all** also deletes `data/`, `models/model.keras` and `reports/` (not `Datasets/`).
+- Train tab: **Prepare data** (step 1), **Check model** (step 3), **Train**.
+  **Reset** clears the page. **Clear all** also deletes `data/`, `models/model.keras` and `reports/`
+  (not `Datasets/`).
 - Train calls `train.train()` with the sliders and shows a plain-English summary of the results
   (`train.describe()`, also printed by `python train.py`), each epoch's accuracy and the curves.
 - Test tab: upload a thermal face, **Predict**. Calls `model.predict()` and shows each
-  person's probability (the confidence score). The model is loaded on every click,
+  person's probability, plus a card with the recognised person and the confidence score from
+  `model.confidence()` (green 90% or more, orange 70 to 90%, red below 70%). The model is loaded on every click,
   so a model just trained in the app is used straight away.
+- Test tab, **Evaluate all test faces** (closed section, click to open), **Evaluate** (step 5) calls `evaluate.evaluate("test")` and
+  shows the summary, the per-person and cutoff tables, the confusion matrix, the reliability chart
+  and the wrong faces. For val, use `python evaluate.py val` in the terminal.
 - Messages instead of errors when there is no data, no model or no image.
 
 ## Settings (`config.py`)

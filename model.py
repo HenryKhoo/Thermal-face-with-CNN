@@ -62,6 +62,12 @@ def predict(image):
     return {p: float(q) for p, q in zip(people, model.predict(x, verbose=0)[0])}
 
 
+def confidence(probs):
+    """Confidence score = top probability. Returns (person, score 0..1)."""
+    person = max(probs, key=probs.get)
+    return person, probs[person]
+
+
 if __name__ == "__main__":
     if not config.NPZ_PATH.exists():
         raise SystemExit("No data/faces_64.npz yet. Run python prepare.py first.")

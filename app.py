@@ -1,13 +1,17 @@
 """Gradio app. Train tab runs the steps in README order, Test tab checks one face."""
 import shutil
-
 import gradio as gr
 import numpy as np
 
 import config
+import evaluate
 import model
 import prepare
 import train
+
+# Plain names for the step 1 table
+GROUP_NAMES = {"train": "Training (learns)", "val": "Validation (checks)", "test": "Test (final score)",
+               "total": "All"}
 
 
 def run_prepare():
@@ -18,9 +22,13 @@ def run_prepare():
         return gr.Column(visible=False), f"Could not prepare the data: {e}", None, None, None
     d = np.load(config.NPZ_PATH)
     people = [str(p) for p in d["people"]]
-    table = prepare.counts_table(d["labels"], d["groups"], people).reset_index()
-    status = f"Saved `data/faces_64.npz`: {len(d['labels'])} faces of {len(people)} people."
-    return (gr.Column(visible=True), status, table,
+    table = prepare.counts_table(d["labels"], d["groups"], people)
+    n = table.loc["total"]
+    status = (f"Saved `data/faces_64.npz`: {n['total']} faces of {len(people)} people.\n\n"
+              f"**The model learns from {n['train']} images ({n['train'] / n['total']:.0%}).** "
+              f"The other {n['val'] + n['test']} are never learned from: {n['val']} check it while training "
+              f"(validation) and {n['test']} give the final score (test).")
+    return (gr.Column(visible=True), status, table.rename(columns=GROUP_NAMES).reset_index(),
             str(config.FIGURES_DIR / "sample_crops.png"), str(config.FIGURES_DIR / "crop_check.png"))
 
 
@@ -38,7 +46,8 @@ def reset():
     return (gr.Column(visible=False), "", None, None, None,
             gr.Column(visible=False), "", None,
             config.EPOCHS, config.LEARNING_RATE, config.DROPOUT, "", None, "",
-            None, None)
+            None, None, "",
+            "", gr.Column(visible=False), None, None, None, None, None)
 
 
 def clear_all():
@@ -59,12 +68,34 @@ def train_model(epochs, learning_rate, dropout):
     return "Saved models/model.keras.\n" + "\n".join(rows), fig, train.describe(history)
 
 
+def run_evaluate():
+    """Test tab results on all test faces, same as python evaluate.py."""
+    if not (config.MODEL_PATH.exists() and config.NPZ_PATH.exists()):
+        return gr.Column(visible=False), "No model yet. Do step 1, then Train.", None, None, None, None, None
+    r = evaluate.evaluate("test")
+    return (gr.Column(visible=True), "\n\n".join(r["summary"]), r["per_person"], r["cutoffs"],
+            str(r["confusion"]), str(r["reliability"]), str(r["wrong"]) if r["wrong"] else None)
+
+
+def result_card(person, score):
+    """Recognised person and confidence in a coloured card: green sure, orange fairly sure, red unsure."""
+    color = "#1e8e3e" if score >= 0.9 else "#e37400" if score >= 0.7 else "#d93025"
+    return (f'<div style="border-left: 8px solid {color}; background: {color}22; border-radius: 8px; '
+            f'padding: 14px 18px">'
+            f'<div style="font-size: 14px; opacity: 0.7">Recognised as</div>'
+            f'<div style="font-size: 36px; font-weight: 700; color: {color}">{person}</div>'
+            f'<div style="font-size: 22px; font-weight: 600">Confidence {score:.1%}</div>'
+            f'<div style="font-size: 12px; opacity: 0.7">Green 90% or more, orange 70 to 90%, red below 70%</div>'
+            f'</div>')
+
+
 def predict_face(image):
     if image is None:
-        return "Upload a thermal image first."
+        return None, "<p>Upload a thermal image first.</p>"
     if not (config.MODEL_PATH.exists() and config.NPZ_PATH.exists()):
-        return "No model yet. Do step 1, then Train."
-    return model.predict(image)
+        return None, "<p>No model yet. Do step 1, then Train.</p>"
+    probs = model.predict(image)
+    return probs, result_card(*model.confidence(probs))
 
 
 # Default font, grey and black only
@@ -112,18 +143,39 @@ with gr.Blocks(title="Thermal face CNN") as app:
         curves = gr.Plot(label="Accuracy and loss")
 
     with gr.Tab("Test"):
+        gr.Markdown("### One face")
         with gr.Row():
             upload = gr.Image(label="Thermal face", type="numpy", image_mode="L")
-            result = gr.Label(label="Who is it?", num_top_classes=3)
+            with gr.Column():
+                verdict = gr.HTML()
+                result = gr.Label(label="All people", num_top_classes=3, show_heading=False)
         with gr.Row():
             predict_btn = gr.Button("Predict", variant="primary", scale=0)
+
+        with gr.Accordion("Evaluate all test faces", open=False):
+            gr.Markdown("Score the trained model on every test image. It never learned from them.")
+            with gr.Row():
+                eval_btn = gr.Button("Evaluate", variant="primary", scale=0)
+            eval_status = gr.Markdown()
+            with gr.Column(visible=False) as eval_out:
+                with gr.Row():
+                    per_person = gr.Dataframe(label="Precision, recall and F1 per person", interactive=False)
+                    cutoffs = gr.Dataframe(label="Trust only answers at or above the cutoff", interactive=False)
+                with gr.Row():
+                    confusion = gr.Image(label="Confusion matrix", type="filepath", interactive=False)
+                    reliability = gr.Image(label="Reliability (confidence vs accuracy)", type="filepath",
+                                           interactive=False)
+                    wrong = gr.Image(label="Wrong faces (empty = none)", type="filepath", interactive=False)
 
     prepare_btn.click(run_prepare, outputs=[prep_out, prep_status, counts, crops, check])
     model_btn.click(run_check_model, outputs=[model_out, model_status, layers])
     train_btn.click(train_model, inputs=[epochs, learning_rate, dropout], outputs=[log, curves, summary])
-    predict_btn.click(predict_face, inputs=upload, outputs=result)
+    eval_btn.click(run_evaluate,
+                   outputs=[eval_out, eval_status, per_person, cutoffs, confusion, reliability, wrong])
+    predict_btn.click(predict_face, inputs=upload, outputs=[result, verdict])
     page = [prep_out, prep_status, counts, crops, check, model_out, model_status, layers,
-            epochs, learning_rate, dropout, log, curves, summary, upload, result]
+            epochs, learning_rate, dropout, log, curves, summary, upload, result, verdict,
+            eval_status, eval_out, per_person, cutoffs, confusion, reliability, wrong]
     reset_btn.click(reset, outputs=page)
     clear_btn.click(clear_all, outputs=page)
 
