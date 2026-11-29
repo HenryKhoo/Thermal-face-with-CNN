@@ -1,4 +1,5 @@
 """Gradio app. Train tab runs the steps in README order, Test tab checks one face."""
+import math
 import shutil
 import gradio as gr
 import numpy as np
@@ -89,13 +90,31 @@ def result_card(person, score):
             f'</div>')
 
 
+def score_text(p):
+    """Score in %, tiny ones written out in full (0.000000000000011%) instead of rounded to 0%."""
+    if p <= 0:
+        return "0% (too small for the computer to store)"
+    pct = p * 100
+    places = max(2, 1 - math.floor(math.log10(pct)))  # enough places to show 2 digits
+    return f"{pct:.{places}f}%"
+
+
+def score_table(probs):
+    """All people, highest first."""
+    cell = 'style="padding: 4px 12px"'
+    rows = "".join(f'<tr><td {cell}>{person}</td><td {cell}>{score_text(p)}</td></tr>'
+                   for person, p in sorted(probs.items(), key=lambda item: item[1], reverse=True))
+    return (f'<table style="width: 100%; font-family: monospace">'
+            f'<tr><th {cell} align="left">person</th><th {cell} align="left">score</th></tr>{rows}</table>')
+
+
 def predict_face(image):
     if image is None:
         return None, "<p>Upload a thermal image first.</p>"
     if not (config.MODEL_PATH.exists() and config.NPZ_PATH.exists()):
         return None, "<p>No model yet. Do step 1, then Train.</p>"
     probs = model.predict(image)
-    return probs, result_card(*model.confidence(probs))
+    return score_table(probs), result_card(*model.confidence(probs))
 
 
 # Default font, grey and black only
@@ -145,10 +164,12 @@ with gr.Blocks(title="Thermal face CNN") as app:
     with gr.Tab("Test"):
         gr.Markdown("### One face")
         with gr.Row():
-            upload = gr.Image(label="Thermal face", type="numpy", image_mode="L")
-            with gr.Column():
+            upload = gr.Image(label="Thermal face", type="numpy", image_mode="L", scale=2)
+            with gr.Column(scale=3):  # result side a bit wider than the image
                 verdict = gr.HTML()
-                result = gr.Label(label="All people", num_top_classes=3, show_heading=False)
+                with gr.Accordion("Scores for all people", open=False):
+                    gr.Markdown("Each person's share of the vote, highest first.")
+                    result = gr.HTML()
         with gr.Row():
             predict_btn = gr.Button("Predict", variant="primary", scale=0)
 
@@ -160,12 +181,13 @@ with gr.Blocks(title="Thermal face CNN") as app:
             with gr.Column(visible=False) as eval_out:
                 with gr.Row():
                     per_person = gr.Dataframe(label="Precision, recall and F1 per person", interactive=False)
-                    cutoffs = gr.Dataframe(label="Trust only answers at or above the cutoff", interactive=False)
-                with gr.Row():
-                    confusion = gr.Image(label="Confusion matrix", type="filepath", interactive=False)
-                    reliability = gr.Image(label="Reliability (confidence vs accuracy)", type="filepath",
-                                           interactive=False)
-                    wrong = gr.Image(label="Wrong faces (empty = none)", type="filepath", interactive=False)
+                    with gr.Column():
+                        cutoffs = gr.Dataframe(label="Trust only answers at or above the cutoff",
+                                               interactive=False)
+                        reliability = gr.Image(label="Reliability", type="filepath", interactive=False,
+                                               height=450)
+                confusion = gr.Image(label="Confusion matrix", type="filepath", interactive=False, height=750)
+                wrong = gr.Image(label="Wrong faces (empty = none)", type="filepath", interactive=False)
 
     prepare_btn.click(run_prepare, outputs=[prep_out, prep_status, counts, crops, check])
     model_btn.click(run_check_model, outputs=[model_out, model_status, layers])

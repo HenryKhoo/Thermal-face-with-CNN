@@ -104,7 +104,7 @@ python evaluate.py         # test: once, at the end, after tuning
 
 - In: `models/model.keras`, `split["val"]` or `split["test"]`
 - Out: accuracy, `reports/figures/confusion_matrix_<group>.png`,
-  `reports/figures/misclassified_<group>.png` (wrong faces, titled true -> predicted and confidence),
+  `reports/figures/misclassified_<group>.png` (12 wrong faces, most confident first, titled true -> predicted and confidence),
   `reports/confidence_<group>.csv` (every face: file, true, predicted, confidence, right; least sure first),
   `reports/figures/reliability_<group>.png` (accuracy per confidence bin) and its ECE,
   `reports/per_person_<group>.csv` (precision, recall, F1 per person; last row = plain average over people),
@@ -123,9 +123,11 @@ python app.py                       # http://127.0.0.1:7860, Ctrl+C to stop
   (not `Datasets/`).
 - Train calls `train.train()` with the sliders and shows a plain-English summary of the results
   (`train.describe()`, also printed by `python train.py`), each epoch's accuracy and the curves.
-- Test tab: upload a thermal face, **Predict**. Calls `model.predict()` and shows each
-  person's probability, plus a card with the recognised person and the confidence score from
-  `model.confidence()` (green 90% or more, orange 70 to 90%, red below 70%). The model is loaded on every click,
+- Test tab: upload a thermal face, **Predict**. Calls `model.predict()` and shows a
+  card with the recognised person and the confidence score from
+  `model.confidence()` (green 90% or more, orange 70 to 90%, red below 70%).
+  **Scores for all people** (closed section) lists every person's probability,
+  tiny ones written out in full (0.000000000000011%) instead of rounded to 0%. The model is loaded on every click,
   so a model just trained in the app is used straight away.
 - Test tab, **Evaluate all test faces** (closed section, click to open), **Evaluate** (step 5) calls `evaluate.evaluate("test")` and
   shows the summary, the per-person and cutoff tables, the confusion matrix, the reliability chart

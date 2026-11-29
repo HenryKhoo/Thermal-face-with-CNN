@@ -13,19 +13,21 @@ import config
 from prepare import GROUPS, load_data
 
 
-def save_wrong_faces(x, y, pred, conf, people, path, max_faces=16):
-    """Wrongly recognised faces, titled true -> predicted and the confidence."""
-    wrong = np.flatnonzero(pred != y)[:max_faces]
+def save_wrong_faces(x, y, pred, conf, people, path, max_faces=12):
+    """Wrongly recognised faces, most confident first, titled true -> predicted and the confidence."""
+    wrong = np.flatnonzero(pred != y)
+    wrong = wrong[np.argsort(-conf[wrong])][:max_faces]
     if not len(wrong):
         return None
-    cols = min(len(wrong), 8)
-    fig, axes = plt.subplots(-(-len(wrong) // cols), cols, figsize=(cols * 1.5, 1.8 * -(-len(wrong) // cols)),
-                             squeeze=False)
+    cols = min(len(wrong), 4)
+    rows = -(-len(wrong) // cols)
+    fig, axes = plt.subplots(rows, cols, figsize=(cols * 2.2, rows * 2.6), squeeze=False)
     for ax in axes.flat:
         ax.axis("off")
     for ax, i in zip(axes.flat, wrong):
         ax.imshow(x[i, :, :, 0], cmap="gray", vmin=0, vmax=1)
-        ax.set_title(f"{people[y[i]]} -> {people[pred[i]]} {conf[i]:.0%}", fontsize=7)
+        ax.set_title(f"{people[y[i]]} -> {people[pred[i]]}\n{conf[i]:.0%} sure", fontsize=10)
+    fig.suptitle("Most confident mistakes first", fontsize=11)
     fig.tight_layout()
     fig.savefig(path, dpi=120, bbox_inches="tight")
     plt.close(fig)
@@ -126,8 +128,14 @@ def evaluate(group="test"):
     table.sort_values("confidence").to_csv(path, index=False)  # least sure first
     print("Saved", path.relative_to(config.ROOT))
 
+    size = max(5, 0.45 * len(people) + 2)  # bigger figure for more people
+    fig, ax = plt.subplots(figsize=(size, size))
     cm = ConfusionMatrixDisplay.from_predictions(y, pred, labels=list(range(len(people))),
-                                                 display_labels=people, cmap="Greys", colorbar=False)
+                                                 display_labels=people, cmap="Greys", colorbar=False, ax=ax,
+                                                 xticks_rotation="vertical", text_kw={"fontsize": 9})
+    for text in cm.text_.flat:  # hide the zeros so the mistakes stand out
+        if text.get_text() == "0":
+            text.set_text("")
     cm.ax_.set_title(f"{group}: accuracy {acc:.3f}")
     confusion = config.FIGURES_DIR / f"confusion_matrix_{group}.png"
     cm.figure_.savefig(confusion, dpi=120, bbox_inches="tight")
